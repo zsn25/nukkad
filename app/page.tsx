@@ -252,7 +252,7 @@ export default function NearbyPage() {
 
   if (!location || !query) {
     const chip = "min-h-11 rounded-full bg-black/60 px-4 font-semibold text-white backdrop-blur-md transition-colors select-none hover:bg-black/85";
-    const bar = "min-h-14 w-full min-w-0 bg-transparent px-4 text-lg placeholder:text-dust";
+    const bar = "min-h-14 w-full min-w-0 bg-transparent px-4 text-lg font-semibold text-white placeholder:text-white/85";
     return (
       <main className="on-sign min-h-dvh bg-asphalt text-white">
         {/* A real street, photographed at about this time of day. */}
@@ -267,9 +267,9 @@ export default function NearbyPage() {
             <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_25rem] lg:gap-x-12">
               <form onSubmit={submit} className="min-w-0 pt-12 sm:pt-20 lg:pt-28">
                 <h1 className="painted text-[3.5rem] leading-[0.95] text-balance sm:text-7xl lg:text-[6.5rem]"><label htmlFor="need">What do you need?</label></h1>
-                <div className="search mt-7 grid rounded-3xl bg-white p-2 text-asphalt shadow-2xl shadow-black/50 sm:grid-cols-[1.25fr_1fr_auto] lg:mt-9">
+                <div className="glass mt-7 grid rounded-3xl border border-white/45 bg-black/35 p-2 shadow-2xl shadow-black/40 backdrop-blur-[3px] sm:grid-cols-[1.25fr_1fr_auto] lg:mt-9">
                   <input id="need" {...needInput} aria-label="What do you need?" placeholder="Shop, service or problem" className={bar} />
-                  <input id="where" {...whereInput} aria-label="Where?" placeholder="Where? Area or city" className={`${bar} border-t border-line sm:border-t-0 sm:border-l`} />
+                  <input id="where" {...whereInput} aria-label="Where?" placeholder="Where? Area or city" className={`${bar} border-t border-white/35 sm:border-t-0 sm:border-l`} />
                   <button disabled={busy !== null} className="mt-2 min-h-14 rounded-2xl bg-sign px-8 text-xl font-extrabold text-white transition-colors hover:bg-asphalt sm:mt-0">{busy ? `${busy}…` : "Search"}</button>
                 </div>
                 <ul aria-label="Quick places" className="slide -mx-4 mt-4 px-4 py-1 sm:mx-0 sm:flex-wrap sm:px-0">
