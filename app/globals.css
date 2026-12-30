@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+/* Laptops with a touch screen can report "no hover" even with a mouse, which would turn hover styles off. */
+@custom-variant hover (&:hover);
+
+/* Colours of highway signs. Yellow is only for the selected place, green only for "Open now". */
+@theme {
+  --font-sans: "Overpass Variable", system-ui, sans-serif; /* based on highway sign lettering */
+  --color-sign: #0b4fa0;
+  --color-asphalt: #2b2f36;
+  --color-pick: #ffc72c;
+  --color-park: #7fdca4; /* on dark */
+  --color-dust: #5a616b; /* small text on white */
+  --color-line: #c9d3e0;
+  --color-pale: #eaf0f8;
+}
+
+@layer base {
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-asphalt); outline-offset: 2px; }
+  .on-sign :focus-visible { outline-color: #fff; }
+}
+
+/* Lettering like hand-painted railway and shop signs. */
+.painted { font-family: "Yatra One", "Overpass Variable", sans-serif; font-weight: 400; text-shadow: 0 2px 14px rgb(0 0 0 / 0.55); }
+/* Keeps white words readable on any of the three street photos. */
+.shade { background: linear-gradient(transparent 75%, var(--color-asphalt)), linear-gradient(rgb(12 16 24 / 0.78), rgb(12 16 24 / 0.5) 38%, transparent 62%); }
+@media (min-width: 1024px) { .shade { background: linear-gradient(transparent 72%, var(--color-asphalt)), linear-gradient(90deg, rgb(12 16 24 / 0.8), rgb(12 16 24 / 0.5) 50%, transparent 85%); } }
+.on-sign .search :focus-visible { outline-color: var(--color-sign); outline-offset: -3px; border-radius: 1rem; }
+
+:root { --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='120'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.009 .22' numOctaves='4' seed='8'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.2 1.35'/%3E%3C/filter%3E%3Crect width='400' height='120' filter='url(%23g)'/%3E%3C/svg%3E"); --worn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='120'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.02 .3' numOctaves='3' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 .72 0 0 0 0 .53 0 0 0 0 .34 9 0 0 0 -6.1'/%3E%3C/filter%3E%3Crect width='400' height='120' filter='url(%23w)'/%3E%3C/svg%3E"); }
+
+/* The 3D signpost: a wooden post with two-sided painted boards that turn around it. */
+.signpost { --board: min(44vw, 12.5rem); width: 100%; max-width: 27rem; height: 32rem; perspective: 900px; perspective-origin: 50% 40%; }
+.post { position: absolute; left: 50%; top: -1%; bottom: 0; width: 22px; margin-left: -11px; border-radius: 6px 6px 0 0; background: linear-gradient(90deg, #2e1b0e, #8a5c37 35%, #6e4526 60%, #24140a); }
+.board { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; font-family: "Yatra One", sans-serif; font-size: 1.25rem; line-height: 1; user-select: none; }
+.paint-0 { --paint: #0d4a94; --ink: #fff4d9; }
+.paint-1 { --paint: #96301f; --ink: #fff4d9; }
+.paint-2 { --paint: #f0dfb8; --ink: #3a2212; }
+.paint-on { --paint: var(--color-pick); --ink: #2b2f36; }
+.face, .edge { position: absolute; inset: 0; clip-path: polygon(0 3%, 40% 0, calc(100% - 1.6rem) 4%, 100% 50%, calc(100% - 1.5rem) 97%, 55% 100%, 0 96%); }
+.edge { background: #4a2c17; }
+/* Two nails by the post, then wood grain, worn patches and a soft light from above, all over the paint. */
+.face { --nail: 12px; display: flex; align-items: center; gap: 0.4rem; padding: 0.2rem 1rem 0 1.4rem; color: var(--ink); backface-visibility: hidden; transform: translateZ(6px); }
+.face-back { --nail: calc(100% - 12px); flex-direction: row-reverse; padding: 0.2rem 1.4rem 0 1rem; transform: rotateY(180deg) translateZ(6px); clip-path: polygon(100% 3%, 60% 0, 1.6rem 4%, 0 50%, 1.5rem 97%, 45% 100%, 100% 96%); }
+@media (min-width: 640px) { .board { font-size: 1.5rem; } .face { gap: 0.6rem; padding-inline: 1.7rem 1.2rem; } .face-back { padding-inline: 1.2rem 1.7rem; } }
+.face, .shopsign {  background: radial-gradient(circle at var(--nail) 28%, #d9d4cb 0 1.5px, #3b342c 2px 3.5px, transparent 4px), radial-gradient(circle at var(--nail) 74%, #d9d4cb 0 1.5px, #3b342c 2px 3.5px, transparent 4px), linear-gradient(rgb(255 255 255 / 0.16), transparent 30%, rgb(0 0 0 / 0.22)), var(--grain), var(--worn), var(--paint); background-blend-mode: normal, normal, normal, soft-light, normal, normal; }
+/* The same painted wood is the signboard on top of each place. */
+.shopsign { --nail: 11px; --worn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='120'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.02 .3' numOctaves='3' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 .72 0 0 0 0 .53 0 0 0 0 .34 9 0 0 0 -6.1'/%3E%3C/filter%3E%3Crect opacity='.28' width='400' height='120' filter='url(%23w)'/%3E%3C/svg%3E"); color: var(--ink); font-family: "Yatra One", "Overpass Variable", sans-serif; box-shadow: 0 3px 0 rgb(0 0 0 / 0.45); }
+.on-sign .shopsign :focus-visible { outline-color: var(--ink); }
+.board:hover { filter: brightness(1.12); }
+
+/* Photo cards rise and lean towards the cursor. --rx and --ry are set in page.tsx. */
+.card { transition: transform 0.25s ease-out, box-shadow 0.25s ease-out; }
+li:hover > .card, .card:focus-visible { z-index: 1; transform: perspective(700px) translateY(-10px) scale(1.04) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); box-shadow: 0 0 0 3px #fff, 0 24px 40px rgb(0 0 0 / 0.6); }
+li:hover > .card[aria-pressed="true"] { box-shadow: 0 0 0 6px var(--color-pick), 0 24px 40px rgb(0 0 0 / 0.6); }
+li:hover > .card:active, .card:active { transform: scale(0.97); }
+
+.fade { opacity: 0.55; mask-image: linear-gradient(transparent, #000 30%, transparent); }
+.on-sign .place :focus-visible { outline-color: var(--color-asphalt); }
+
+/* A painted road line joins the turns. */
+.steps li + li .turn::after { content: ""; position: absolute; bottom: calc(100% + 3px); left: calc(50% - 2px); width: 4px; height: 0.7rem; background: repeating-linear-gradient(#fff 0 5px, transparent 5px 9px); }
+.steps .turn { background-image: none; background-color: var(--paint); }
+
+.wait { animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: 0.55; } }
+
+/* Softer map colours, so the painted pins stand out. */
+.leaflet-tile-pane { filter: saturate(0.6) sepia(0.12); }
+.leaflet-container { background: #e9e5dc; }
+.leaflet-container { font: inherit; font-size: 0.8125rem; }
+.leaflet-touch .leaflet-bar a, .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; background: rgb(43 47 54 / 0.9); color: #fff; border-color: rgb(255 255 255 / 0.2); }
+.leaflet-bar a:hover { background: #000; color: #fff; }
+.leaflet-container .leaflet-bar { border: 0; border-radius: 22px; overflow: hidden; box-shadow: 0 3px 8px rgb(0 0 0 / 0.4); }
+.leaflet-tooltip { box-shadow: none; border: 2px solid var(--color-asphalt); color: var(--color-asphalt); font-weight: 700; }
+.leaflet-tooltip span { display: block; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
+.leaflet-container .leaflet-control-attribution, .leaflet-container .leaflet-control-attribution a { color: var(--color-asphalt); }
+.pin b { position: absolute; inset: 0 0 8px; display: grid; place-items: center; padding-top: 2px; color: var(--ink); font: 400 1.125rem/1 "Yatra One", sans-serif; }
+.pin::before { content: ""; position: absolute; top: 1px; left: 1px; width: 34px; height: 34px; border: 2px solid #fff; border-radius: 50% 50% 50% 3px; background: var(--paint); rotate: -45deg; box-shadow: -3px 3px 7px rgb(0 0 0 / 0.45); }
+.pin i { position: absolute; top: -7px; left: 24px; padding: 3px 5px; border-radius: 99px; background: var(--color-asphalt); color: #fff; font: 800 0.75rem/1 "Overpass Variable", sans-serif; }
+.pin-chosen b { inset: -11px 0 9px; font-size: 1.5rem; }
+.pin-chosen::before { top: -11px; left: -5px; width: 46px; height: 46px; border-color: var(--color-asphalt); animation: pop 0.25s ease-out; }
+@keyframes pop { from { scale: 0.5; } }
+
+/* On phones the list has a rounded top edge over the map; keep the map credit above it. */
+@media (max-width: 1023px) { .leaflet-bottom { margin-bottom: 1.25rem; } }
+
+/* Rows that slide sideways on small screens. */
+.slide { display: flex; gap: 0.5rem; overflow-x: auto; scrollbar-width: none; }
+.slide > * { flex-shrink: 0; }
+
+@media (prefers-reduced-motion: reduce) { .wait, .pin-chosen::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .card, li:hover > .card, .card:focus-visible, li:hover > .card:active { transition: none; transform: none; } }

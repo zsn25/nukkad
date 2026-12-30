@@ -1,0 +1,221 @@
+import { cached, fetchJson, HttpError } from "./http.ts";
+import type { Intent, Tag } from "./intent.ts";
+import { findPhotos, type Photo } from "./photos.ts";
+
+export type Place = {
+  id: string;
+  name: string;
+  type: string;
+  lat: number;
+  lon: number;
+  distance: number; // metres
+  address: string | null;
+  phone: string | null;
+  hours: string | null;
+  website: string | null;
+  osmUrl: string;
+  wikidata?: string; // the place's public record, if it has one
+  photo?: Photo; // a real photo of this very place
+};
+export type Point = { lat: number; lon: number };
+export type PlacesResult = { places: Place[]; radius: number; source: string; stale: boolean };
+type Raw = { osmType: string; osmId: number; lat: number; lon: number; tags: Record<string, string> };
+
+export const RADII = [1000, 2000, 5000, 10000]; // the distances people can choose
+const WIDEN = [2000, 5000, 10000]; // if they don't choose, widen the search until we find enough
+const ENOUGH = 5;
+const LIMIT = 500; // the most places we ask Overpass for at once
+const TEN_MINUTES = 10 * 60 * 1000;
+const BUSINESS_KEYS = ["shop", "amenity", "craft", "healthcare", "office", "leisure", "tourism"];
+
+/** Straight-line distance in metres between two points (haversine formula). */
+export function distanceMetres(aLat: number, aLon: number, bLat: number, bLon: number): number {
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  const h =
+    Math.sin(rad(bLat - aLat) / 2) ** 2 +
+    Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.sin(rad(bLon - aLon) / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
+}
+
+const COMPASS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+
+/** Degrees clockwise from north, as a word. */
+export const compass = (degrees: number) => COMPASS[((Math.round(degrees / 45) % 8) + 8) % 8];
+
+/** Such as "About 3 min walk, east". Streets bend, so a walk is taken as 1.3 times the straight line, at 75 m a minute. */
+export function wayTo(from: Point, to: Point): string {
+  const metres = distanceMetres(from.lat, from.lon, to.lat, to.lon);
+  const east = (to.lon - from.lon) * Math.cos((from.lat * Math.PI) / 180);
+  const way = compass((Math.atan2(east, to.lat - from.lat) * 180) / Math.PI);
+  return metres > 3000 ? `Towards the ${way}` : `About ${Math.max(1, Math.round((metres * 1.3) / 75))} min walk, ${way}`;
+}
+
+const SAME_SPOT = 40; // metres
+
+/**
+ * Volunteers sometimes map one place twice, as a building and as a point. Keep the first, and fill its gaps from the second.
+ * An unnamed place right beside a named one of the same type is taken to be the same place.
+ */
+export function withoutRepeats(places: Place[]): Place[] {
+  const plain = (p: Place) => p.name.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+  const unnamed = (p: Place) => p.name.startsWith("Unnamed");
+  const close = (a: Place, b: Place) => distanceMetres(a.lat, a.lon, b.lat, b.lon) <= SAME_SPOT;
+  const kept: Place[] = [];
+  for (const p of places) {
+    if (unnamed(p)) {
+      if (!places.some((o) => !unnamed(o) && o.type === p.type && close(o, p))) kept.push(p);
+      continue;
+    }
+    const i = kept.findIndex((k) => plain(k) === plain(p) && close(k, p));
+    if (i < 0) kept.push(p);
+    else kept[i] = { ...kept[i], address: kept[i].address ?? p.address, phone: kept[i].phone ?? p.phone, hours: kept[i].hours ?? p.hours, website: kept[i].website ?? p.website, wikidata: kept[i].wikidata ?? p.wikidata };
+  }
+  return kept;
+}
+
+/** Overpass has its own query language. User text is escaped so it can't change the query. */
+export function overpassQuery(intent: Intent, lat: number, lon: number, radius: number): string {
+  const around = `(around:${radius},${lat},${lon})`;
+  let body: string;
+  if (intent.kind === "category") {
+    body = intent.category.tags.map(([k, v]) => `nwr["${k}"="${v}"]${around};`).join("");
+  } else {
+    const safe = intent.text.replace(/[^\p{L}\p{M}\p{N} ]/gu, ".");
+    body = `nwr["name"~"${safe}",i]${around};`;
+  }
+  return `[out:json][timeout:12];(${body});out center tags ${LIMIT};`;
+}
+
+/**
+ * Overpass does not sort by distance, so a full answer may be missing the nearest places.
+ * If that happens, look in a smaller circle: everything in it is nearer than what we leave out.
+ */
+export async function nearestFirst<T>(load: (radius: number) => Promise<T[]>, radius: number): Promise<T[]> {
+  const found = await load(radius);
+  return found.length < LIMIT || radius < 300 ? found : nearestFirst(load, Math.round(radius * 0.4));
+}
+
+const fromOverpass = (intent: Intent, lat: number, lon: number, radius: number) => nearestFirst((r) => askOverpass(intent, lat, lon, r), radius);
+
+async function askOverpass(intent: Intent, lat: number, lon: number, radius: number): Promise<Raw[]> {
+  type Element = { type: string; id: number; lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> };
+  const data = await fetchJson<{ elements: Element[]; remark?: string }>(
+    "https://overpass-api.de/api/interpreter",
+    { method: "POST", body: new URLSearchParams({ data: overpassQuery(intent, lat, lon, radius) }) },
+    14_000,
+  );
+  // Overpass can time out yet still answer 200; the reason is in "remark".
+  if (data.remark?.includes("error")) throw new Error(data.remark);
+  return data.elements.flatMap((e) => {
+    const point = e.center ?? (e.lat !== undefined ? { lat: e.lat, lon: e.lon! } : null);
+    return point ? [{ osmType: e.type, osmId: e.id, ...point, tags: e.tags ?? {} }] : [];
+  });
+}
+
+/** Backup: a different service using the same map data. It has fewer details (no phone or hours). */
+async function fromPhoton(intent: Intent, lat: number, lon: number, radius: number): Promise<Raw[]> {
+  type Feature = { properties: Record<string, string> & { osm_id: number }; geometry: { coordinates: [number, number] } };
+  const url =
+    intent.kind === "category"
+      ? `https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&radius=${radius / 1000}&limit=50` +
+        intent.category.tags.map(([k, v]: Tag) => `&osm_tag=${k}:${v}`).join("")
+      : `https://photon.komoot.io/api/?q=${encodeURIComponent(intent.text)}&lat=${lat}&lon=${lon}&limit=50`;
+  const data = await fetchJson<{ features: Feature[] }>(url);
+  const types: Record<string, string> = { N: "node", W: "way", R: "relation" };
+  return data.features.map(({ properties: p, geometry }) => ({
+    osmType: types[p.osm_type],
+    osmId: p.osm_id,
+    lat: geometry.coordinates[1],
+    lon: geometry.coordinates[0],
+    tags: {
+      [p.osm_key]: p.osm_value,
+      ...(p.name && { name: p.name }),
+      ...(p.street && { "addr:street": p.street }),
+      ...(p.district && { "addr:suburb": p.district }),
+      ...(p.city && { "addr:city": p.city }),
+    },
+  }));
+}
+
+function safeUrl(url: string | undefined): string | null {
+  if (!url) return null;
+  const full = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+  return URL.canParse(full) ? full : null;
+}
+
+/** Opens Google Maps searching for this name around this spot, where hours are often listed. */
+export function hoursLink(p: Pick<Place, "name" | "lat" | "lon">): string {
+  return `https://www.google.com/maps/search/${encodeURIComponent(p.name)}/@${p.lat},${p.lon},17z`;
+}
+
+/** Volunteers write addresses in several ways; use whichever parts exist. */
+export function addressOf(t: Record<string, string>): string | null {
+  const area = t["addr:street"] ?? t["addr:place"] ?? t["addr:hamlet"];
+  const parts = [area && t["addr:housename"], area && t["addr:housenumber"], area, t["addr:suburb"], t["addr:city"]].filter(Boolean);
+  return parts.length && (area || t["addr:suburb"]) ? parts.join(", ") : (t["addr:full"] ?? (parts.join(", ") || null));
+}
+
+/** Indian medical shops are often mapped as "medical supply", but so are places that sell no medicine. */
+export function sellsMedicine(t: Record<string, string>): boolean {
+  return t.shop !== "medical_supply" || t.amenity === "pharmacy" || /medic|pharma|chemist|drug/i.test(t["name:en"] ?? t.name ?? "");
+}
+
+function toPlace(raw: Raw, lat: number, lon: number): Place | null {
+  const t = raw.tags;
+  const key = BUSINESS_KEYS.find((k) => t[k]);
+  if (!key) return null; // a road or area, not a business
+  const type = t[key].replace(/_/g, " ");
+  return {
+    id: `${raw.osmType}/${raw.osmId}`,
+    name: t["name:en"] ?? t.name ?? t.brand ?? (key === "shop" ? `Unnamed shop (${type})` : `Unnamed ${type}`),
+    type,
+    lat: raw.lat,
+    lon: raw.lon,
+    distance: Math.round(distanceMetres(lat, lon, raw.lat, raw.lon)),
+    address: addressOf(t),
+    phone: t.phone ?? t["contact:phone"] ?? t["contact:mobile"] ?? t.mobile ?? null,
+    hours: t.opening_hours ?? null,
+    website: safeUrl(t.website ?? t["contact:website"]),
+    osmUrl: `https://www.openstreetmap.org/${raw.osmType}/${raw.osmId}`,
+    ...(t.wikidata && { wikidata: t.wikidata }),
+  };
+}
+
+export async function findPlaces(intent: Intent, latIn: number, lonIn: number, chosen?: number): Promise<PlacesResult> {
+  // About 10 m precision, so tiny GPS movements reuse saved results.
+  const lat = Number(latIn.toFixed(4));
+  const lon = Number(lonIn.toFixed(4));
+  const what = intent.kind === "category" ? intent.category.id : `name:${intent.text}`;
+
+  const { value, stale } = await cached(`places:${what}:${lat}:${lon}:${chosen ?? "auto"}`, TEN_MINUTES, async () => {
+    let load = fromOverpass;
+    let source = "OpenStreetMap (Overpass)";
+    let places: Place[] = [];
+    const steps = chosen ? [chosen] : WIDEN;
+    let radius = steps[0];
+    let limited: unknown = null; // set if the main server said "too many requests"
+    for (radius of steps) {
+      let raw: Raw[];
+      try {
+        raw = await load(intent, lat, lon, radius);
+      } catch (error) {
+        if (load === fromPhoton) throw limited ?? error;
+        if (error instanceof HttpError && error.status === 429) limited = error;
+        load = fromPhoton; // main server failed: use the backup from now on
+        source = "OpenStreetMap (Photon backup, fewer details)";
+        raw = await load(intent, lat, lon, radius).catch((e) => { throw limited ?? e; });
+      }
+      places = withoutRepeats(raw
+        .filter((r) => intent.kind !== "category" || intent.category.id !== "pharmacy" || sellsMedicine(r.tags))
+        .map((r) => toPlace(r, lat, lon))
+        .filter((p): p is Place => p !== null && p.distance <= radius)
+        .sort((a, b) => a.distance - b.distance))
+        .slice(0, 60);
+      if (places.length >= ENOUGH) break;
+    }
+    return { places, radius, source };
+  });
+  // Asked separately, so if the photo service is slow today the places are saved and photos are tried again next time.
+  const photos = await findPhotos(value.places.flatMap((p) => (p.wikidata ? [{ ...p, wikidata: p.wikidata }] : [])));
+  return { ...value, places: value.places.map((p) => (photos.has(p.id) ? { ...p, photo: photos.get(p.id) } : p)), stale };
+}
