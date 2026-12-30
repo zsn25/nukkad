@@ -21,7 +21,7 @@ import Signpost from "./Signpost.tsx";
 // The map library needs a browser, so it is not loaded on the server.
 const PlaceMap = dynamic(() => import("./PlaceMap.tsx"), { ssr: false, loading: () => <div className="size-full bg-asphalt" /> });
 
-type Answer = PlacesResult & { understoodAs: string; searchText: string; note: string | null; showAll: string | null; movedTo: Location | null };
+type Answer = PlacesResult & { understoodAs: string; searchText: string; note: string | null; askedPlace: string | null; showAll: string | null; movedTo: Location | null };
 type Trouble = ProblemCode | "denied" | "no-fix";
 
 const EXAMPLES = ["I have a toothache", "cash nearby", "medicine open now"];
@@ -57,6 +57,7 @@ export default function NearbyPage() {
   const onTrip = useRef(false);
   const alreadyShown = useRef<string | null>(null);
   const knownPlace = useRef(""); // the place text that `location` belongs to
+  const placeLink = useRef<Record<string, string>>({}); // the same place, as it is written in the web address
   const [sky, setSky] = useState<Sky | null>(null); // set after loading, because the server does not know the local time
   const quick = useRef<HTMLElement>(null);
   const needBox = useRef<HTMLInputElement>(null);
@@ -74,13 +75,12 @@ export default function NearbyPage() {
     if (bar && used) bar.scrollLeft = used.offsetLeft - (bar.clientWidth - used.offsetWidth) / 2;
   }, [query, answer, showSaved]);
 
-  // A link can carry a search, as in /?q=cafes in Pune
+  // The web address carries the search, as in /?q=cafes&near=Pune, so it survives a refresh and can be shared.
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search).get("q")?.trim();
-    if (q) search(q);
+    openAddress();
     setSaved(loadSaved());
     setSky(skyAt(new Date().getHours()));
-    const back = () => (onTrip.current ? endTrip() : goHome()); // the browser's Back button goes one screen back
+    const back = () => (onTrip.current ? endTrip() : openAddress()); // the browser's Back button goes one screen back
     window.addEventListener("popstate", back);
     const clock = setInterval(() => setNow(new Date()), 60_000); // keeps "Open now" right
     return () => { clearInterval(clock); window.removeEventListener("popstate", back); };
@@ -110,7 +110,7 @@ export default function NearbyPage() {
           // The request named a place ("cafes in Pune"), so make it the current location.
           const { movedTo, searchText } = result;
           alreadyShown.current = JSON.stringify([movedTo.lat, movedTo.lon, searchText, radius, attempt]);
-          moveTo(movedTo, movedTo.label.split(",")[0]);
+          moveTo(movedTo, movedTo.label.split(",")[0], [], { near: result.askedPlace ?? movedTo.label });
           setQuery(searchText);
           setNeed(searchText);
         }
@@ -120,6 +120,31 @@ export default function NearbyPage() {
     return () => stop.abort();
   }, [location, query, radius, attempt]);
 
+  // Keep the web address the same as what is on screen.
+  useEffect(() => {
+    if (!query || !location) return;
+    const parts = new URLSearchParams({ q: query, ...placeLink.current, ...(radius && { km: String(radius / 1000) }) });
+    window.history.replaceState(window.history.state, "", `/?${parts}`);
+  }, [query, location, radius]);
+
+  /** Show what the web address says. A plain address is the first page. */
+  function openAddress() {
+    const parts = new URLSearchParams(window.location.search);
+    const [q, near, at] = ["q", "near", "at"].map((k) => parts.get(k)?.trim() ?? "");
+    if (!q) return goHome();
+    const wanted = DISTANCES.find((d) => d === Number(parts.get("km")) * 1000) ?? null;
+    setNeed(q);
+    const [lat, lon] = at.split(",").map(Number);
+    if (at && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+      moveTo({ lat, lon, label: near || "Point on the map" }, near.split(",")[0] || "this point", [], near ? { near, at } : { at });
+    } else if (near === "me") return useMyLocation(q, wanted); // each person's own location, never the sender's
+    else if (near) {
+      setWhere(near); // shown while we look it up
+      return void go(q, near, wanted);
+    }
+    search(q, wanted, false);
+  }
+
   function fail(e: Error) {
     const known: ProblemCode[] = ["need", "where", "place", "busy"];
     setAnswer(null);
@@ -127,7 +152,8 @@ export default function NearbyPage() {
     setTrouble(known.find((c) => c === e.message) ?? "down");
   }
 
-  function moveTo(next: Location, text: string, others: Location[] = []) {
+  function moveTo(next: Location, text: string, others: Location[], link: Record<string, string>) {
+    placeLink.current = link;
     knownPlace.current = text;
     setWhere(text);
     setOptions(others);
@@ -155,11 +181,17 @@ export default function NearbyPage() {
     alreadyShown.current = null;
   }
 
-  function search(text: string) {
-    if (!query) window.history.pushState(null, ""); // so the browser's Back button returns to the first page
+  /** From the title: a new step in the browser's history, so Back returns to the results. */
+  function leave() {
+    window.history.pushState(null, "", "/");
+    goHome();
+  }
+
+  function search(text: string, wanted: number | null = null, isNew = true) {
+    if (!query && isNew) window.history.pushState(null, ""); // so the browser's Back button returns to the first page
     setNeed(text);
     setQuery(text);
-    setRadius(null);
+    setRadius(wanted);
     setOnlyOpen(false);
     setOnlyPhone(false);
     setAttempt((n) => n + 1);
@@ -171,15 +203,15 @@ export default function NearbyPage() {
     keepSaved(next);
   }
 
-  function useMyLocation() {
+  function useMyLocation(text = need.trim(), wanted: number | null = null) {
     if (!navigator.geolocation) return setTrouble("no-fix");
     setBusy("Finding your location");
     setTrouble(null);
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         setBusy(null);
-        moveTo({ lat: coords.latitude, lon: coords.longitude, label: "My location" }, "my location");
-        if (need.trim()) search(need.trim());
+        moveTo({ lat: coords.latitude, lon: coords.longitude, label: "My location" }, "my location", [], { near: "me" });
+        if (text) search(text, wanted, !window.location.search);
         else needBox.current?.focus();
       },
       (e) => {
@@ -197,16 +229,16 @@ export default function NearbyPage() {
   }
 
   /** Search for `text` around `place`. The place is looked up only if it was changed. */
-  async function go(text: string, place: string) {
+  async function go(text: string, place: string, wanted: number | null = null) {
     if (!text) return setTrouble("need");
-    if (!place || place === knownPlace.current) return search(text);
+    if (!place || place === knownPlace.current) return search(text, wanted, !window.location.search);
     setBusy("Finding that place");
     setTrouble(null);
     try {
       const { locations } = await ask<{ locations: Location[] }>(`/api/geocode?q=${encodeURIComponent(place)}`);
       if (!locations.length) throw new Error("place");
-      moveTo(locations[0], place, locations);
-      search(text);
+      moveTo(locations[0], place, locations, { near: place });
+      search(text, wanted, !window.location.search);
     } catch (e) {
       fail(e as Error);
     }
@@ -227,7 +259,8 @@ export default function NearbyPage() {
 
   const typeArea = () => { setTrouble(null); whereBox.current?.focus(); whereBox.current?.select(); };
   const typeNeed = () => { setTrouble(null); needBox.current?.focus(); needBox.current?.select(); };
-  const again = () => submit();
+  // The same search again keeps the chosen distance.
+  const again = () => (query && query === need.trim() && where.trim() === knownPlace.current ? setAttempt((n) => n + 1) : submit());
   const problems: Record<Trouble, ProblemInfo> = {
     need: { title: "What do you need?", text: "Type a shop, a service or a problem, such as “I have a toothache”.", action: "Type what you need", onAction: typeNeed },
     where: { title: "Where should we look?", text: "Type an area or city, or use your location.", action: "Type your area", onAction: typeArea },
@@ -273,7 +306,7 @@ export default function NearbyPage() {
                   <button disabled={busy !== null} className="mt-2 min-h-14 rounded-2xl bg-sign px-8 text-xl font-extrabold text-white transition-colors hover:bg-asphalt sm:mt-0">{busy ? `${busy}…` : "Search"}</button>
                 </div>
                 <ul aria-label="Quick places" className="slide -mx-4 mt-4 px-4 py-1 sm:mx-0 sm:flex-wrap sm:px-0">
-                  <li><button type="button" onClick={useMyLocation} className={`${chip} flex items-center gap-2`}><Target />Use my location</button></li>
+                  <li><button type="button" onClick={() => useMyLocation()} className={`${chip} flex items-center gap-2`}><Target />Use my location</button></li>
                   {CITIES.map((c) => <li key={c}><button type="button" aria-pressed={where === c} onClick={() => tapCity(c)} className={`${chip} ${where === c ? "bg-pick! text-asphalt!" : ""}`}>{c}</button></li>)}
                 </ul>
                 {problem && <div className="mt-4">{problem}</div>}
@@ -325,7 +358,7 @@ export default function NearbyPage() {
     <div className="on-sign bg-asphalt text-white lg:h-dvh lg:overflow-hidden lg:bg-transparent lg:p-4">
      <div className="contents lg:relative lg:z-20 lg:flex lg:h-full lg:w-[30rem] lg:flex-col lg:overflow-hidden lg:rounded-3xl lg:bg-asphalt lg:shadow-2xl lg:shadow-black/60">
       <header className="flex items-center gap-1 p-2 lg:bg-asphalt lg:p-4 lg:pb-2">
-        <h1 className="shrink-0"><button type="button" onClick={goHome} aria-label={`${NAME}, back to the first page`} title="Back to the first page" className="flex size-12 items-center justify-center rounded-full hover:bg-white/20"><Logo /></button></h1>
+        <h1 className="shrink-0"><button type="button" onClick={leave} aria-label={`${NAME}, back to the first page`} title="Back to the first page" className="flex size-12 items-center justify-center rounded-full hover:bg-white/20"><Logo /></button></h1>
         <form onSubmit={submit} className="search grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] rounded-2xl bg-white p-1 text-asphalt">
           <input {...needInput} aria-label="What do you need?" placeholder="What?" className={slim} />
           <input {...whereInput} aria-label="Where?" placeholder="Where?" className={`${slim} border-l border-line`} />
@@ -334,16 +367,16 @@ export default function NearbyPage() {
       </header>
 
       {/* Stays in the upper third on phones, and fills the right side on wide screens. */}
-      <div className="sticky top-0 z-10 h-[36dvh] min-h-52 lg:fixed lg:inset-0 lg:-z-10 lg:h-dvh">
+      <div className="sticky top-0 z-10 h-[27dvh] min-h-48 lg:fixed lg:inset-0 lg:-z-10 lg:h-dvh">
         <PlaceMap center={location} places={shown} selected={selected} onSelect={setSelected}
-          onMove={(lat, lon) => moveTo({ lat, lon, label: "Point on the map" }, "this point")} />
+          onMove={(lat, lon) => moveTo({ lat, lon, label: "Point on the map" }, "this point", [], { at: `${lat.toFixed(4)},${lon.toFixed(4)}` })} />
         <nav ref={quick} aria-label="Quick searches" className="slide absolute inset-x-0 top-0 z-10 p-2 lg:left-[32rem] lg:p-4">
           <button type="button" onClick={() => setShowSaved(true)} className={mapChip}>Saved{saved.length > 0 && ` (${saved.length})`}</button>
           {TILES.map((t) => (
             <button key={t.icon} type="button" aria-pressed={category === t.icon} onClick={() => search(t.query)} className={`${mapChip} ${category === t.icon ? "bg-pick! text-asphalt!" : ""}`}><Icon name={t.icon} className="size-6" />{t.label}</button>
           ))}
         </nav>
-        <button type="button" onClick={useMyLocation} aria-label="Use my location" title="Use my location" className="absolute bottom-7 left-2.5 z-10 flex size-11 items-center justify-center rounded-full bg-asphalt/90 text-white shadow-md shadow-black/40 transition-colors hover:bg-black lg:right-2.5 lg:bottom-32 lg:left-auto"><Target /></button>
+        <button type="button" onClick={() => useMyLocation()} aria-label="Use my location" title="Use my location" className="absolute bottom-7 left-2.5 z-10 flex size-11 items-center justify-center rounded-full bg-asphalt/90 text-white shadow-md shadow-black/40 transition-colors hover:bg-black lg:right-2.5 lg:bottom-32 lg:left-auto"><Target /></button>
         <span aria-hidden="true" className="absolute inset-x-0 -bottom-px h-5 rounded-t-3xl bg-asphalt lg:hidden" />
       </div>
 
@@ -352,8 +385,8 @@ export default function NearbyPage() {
         {sky && <img src={`/photos/street-${sky}.webp`} alt="" className="fade absolute inset-x-0 top-0 -z-10 h-64 w-full object-cover" />}
         {busy ? <Loading text={busy} /> : problem || (answer && (
           <>
-            <h2 role="status" className="painted px-1 text-[2.125rem] leading-[1.05] text-balance lg:pt-4 lg:text-[2.75rem]">{answer.understoodAs} near {nearWhere}</h2>
-            <p className="mt-1.5 px-1 text-lg">{answer.places.length === 60 ? "The 60 nearest" : `${answer.places.length} found`}, within {distance(answer.radius)}</p>
+            <h2 role="status" className="painted px-1 text-[1.625rem] leading-[1.05] sm:text-[2.125rem] text-balance lg:pt-4 lg:text-[2.75rem]">{answer.understoodAs} near {nearWhere}</h2>
+            <p className="mt-1 px-1 sm:text-lg">{answer.places.length === 60 ? "The 60 nearest" : `${answer.places.length} found`}, within {distance(answer.radius)}</p>
             {answer.note && (
               <p className="mt-2 rounded-xl bg-white/12 px-3 py-2">
                 {answer.note}
@@ -381,7 +414,7 @@ export default function NearbyPage() {
             {options.length > 1 && (
               <label className="mt-6 flex items-center gap-3">
                 <span className="shrink-0">Wrong area?</span>
-                <select value={options.findIndex((o) => o === location)} onChange={(e) => setLocation(options[Number(e.target.value)])} className="min-h-11 w-full min-w-0 rounded-xl bg-white px-2 text-asphalt">
+                <select value={options.findIndex((o) => o === location)} onChange={(e) => { const o = options[Number(e.target.value)]; placeLink.current = { near: o.label, at: `${o.lat.toFixed(4)},${o.lon.toFixed(4)}` }; setLocation(o); }} className="min-h-11 w-full min-w-0 rounded-xl bg-white px-2 text-asphalt">
                   {options.map((o, i) => <option key={i} value={i}>{o.label}</option>)}
                 </select>
               </label>

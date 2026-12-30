@@ -21,6 +21,8 @@ Open http://localhost:3000.
 - `somewhere to fix my phone in Connaught Place Delhi`
 - Everyday sentences: `my car broke down`, `my dog is sick`, `my tap is leaking`, `biryani`, `temple`
 - Words that matter: `vegan restaurant`, `wedding dress`, `heart hospital`, `24 hour pharmacy`, `romantic restaurant`
+- In Hindi: `पुणे में दवा की दुकान`, `मुझे दांत में दर्द है`
+- Copy the web address after a search: it carries the search, so it survives a refresh and can be shared, as in `/?q=pharmacy&near=Pune`
 - Tap a sign, such as **Medicine**, then a city. The second tap searches
 - Tap **Use my location**, or tap anywhere on the map to search from that point
 - Tap the bookmark next to a place, then open **Saved**
@@ -43,6 +45,7 @@ Google Places has richer data, such as ratings, but needs a billing account.
 ## How the code is organised
 
 - `lib/intent.ts`: turns a sentence into one of 97 kinds of place, a detail such as "vegan", and a location. It allows small spelling mistakes
+- `lib/hindi.ts`: reads requests typed in Hindi letters
 - `lib/geocode.ts`: finds a typed place, with real cities before villages of the same name
 - `lib/places.ts`: finds businesses, widens the search from 2 to 5 to 10 km, switches to the backup
 - `lib/route.ts`: gets a route and puts each turn into plain words
@@ -61,6 +64,7 @@ Run the logic tests with `npm test`.
 
 - OpenStreetMap is written by volunteers, so some shops, phone numbers and opening hours are missing.
 - Requests are understood with a word list (97 kinds of place), not AI. Other words become a business-name search.
+- Hindi is also a word list, of about 300 common words. Other Indian languages are not understood yet.
 - Dishes and specialities, such as "pizza" or "eye doctor", find places whose name or listed cuisine says so. A restaurant that serves it without saying so is missed.
 - Details such as "vegan", "wedding" or "24-hour" filter by the place's name, cuisine and map tags. Few places are tagged, so if none match, the page shows all of them and says so. For a word it can't check, such as "romantic", it says "we couldn't check for" that word.
 - When the main place service is down, the backup answers for the next two minutes. It has no phone numbers or hours.

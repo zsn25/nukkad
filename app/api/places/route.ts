@@ -30,6 +30,7 @@ export async function GET(request: Request) {
       searchText: intent.text,
       showAll: category?.base?.words[0] ?? null,
       movedTo,
+      askedPlace: intent.place,
     });
   } catch (error) {
     return serviceProblem(error);

@@ -235,3 +235,24 @@ test("if nobody is marked vegan, every restaurant is shown and the page says so"
   const odd = await findWithDetail(parseRequest("romantic restaurant"), 10, 20);
   assert.deepEqual([odd.places.length, odd.note], [2, "Showing all restaurants; we couldn't check for “romantic”."]);
 });
+
+test("requests in Hindi letters are understood, with or without a place", () => {
+  const read = (text: string) => { const i = parseRequest(text); return [i.kind === "category" ? i.category.id : i.kind, i.place]; };
+  assert.deepEqual(read("दवा की दुकान"), ["pharmacy", null]);
+  assert.deepEqual(read("पुणे में दवा की दुकान"), ["pharmacy", "पुणे"]);
+  assert.deepEqual(read("दवा की दुकान पुणे में"), ["pharmacy", "पुणे"]);
+  assert.deepEqual(read("चारमीनार के पास होटल"), ["hotel", "चारमीनार"]);
+  assert.deepEqual(read("मुझे दांत में दर्द है"), ["dentist", null]); // a tooth is not a place
+  assert.deepEqual(read("सिर में दर्द"), ["pharmacy", null]);
+  assert.deepEqual(read("रात में खुला मेडिकल स्टोर"), ["pharmacy", null]);
+  assert.deepEqual(read("मेरे पास एटीएम"), ["atm", null]);
+  assert.deepEqual(read("नज़दीकी अस्पताल"), read("नजदीकी अस्पताल")); // typed with or without the dot
+  assert.deepEqual(read("शाकाहारी रेस्टोरेंट"), ["restaurant+vegetarian", null]);
+  assert.deepEqual(read("हल्दीराम"), ["name", null]);
+});
+
+test("common Hindi words each find a kind of place", () => {
+  for (const word of ["किराना", "कपड़े", "जूते", "किताबें", "मिठाई", "दर्जी", "नाई", "प्लंबर", "पंचर", "डाकघर", "थाना", "शौचालय", "मंदिर", "मस्जिद", "गुरुद्वारा", "चर्च", "पार्क", "सिनेमा", "स्कूल", "चश्मा", "धोबी", "जिम", "वकील", "फूल", "फर्नीचर", "लैपटॉप", "बिरयानी", "चाय", "केक", "बाजार"]) {
+    assert.equal(parseRequest(word).kind, "category", word);
+  }
+});

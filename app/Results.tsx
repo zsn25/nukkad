@@ -20,7 +20,7 @@ export default function Results({ places, from, openFirst, now, selected, onSele
   const rows = places.map((place, i) => ({ place, state: stateOf(place, now), number: i + 1 }));
   const known = rows.filter((r) => r.state).length;
   const list = (some: typeof rows) => (
-    <ol className="space-y-4">
+    <ol className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-1">
       {some.map(({ place, state, number }) => <PlaceRow key={place.id} place={place} state={state} number={number} from={from} selected={place.id === selected} onSelect={onSelect} saved={saved.some((p) => p.id === place.id)} onSave={onSave} onGo={onGo} />)}
     </ol>
   );
@@ -52,51 +52,48 @@ export function PlaceRow({ place: p, state, number, from, selected = false, onSe
   useEffect(() => {
     if (selected) row.current?.scrollIntoView({ block: "nearest" });
   }, [selected]);
-  const action = "flex min-h-12 min-w-0 flex-1 basis-24 items-center justify-center gap-1.5 rounded-full bg-white/20 px-3 font-bold backdrop-blur-sm transition-colors select-none hover:bg-white/30";
+  const round = "flex size-11 shrink-0 items-center justify-center rounded-full bg-white/15 transition-colors hover:bg-white/30";
   const about = (
     <>
-      {number && <span className="shrink-0 text-3xl leading-none opacity-90">{number}</span>}
-      <span className="min-w-0 flex-1 text-[1.4rem] leading-[1.15] wrap-anywhere group-hover:underline">{p.name}</span>
-      {from && <span className="shrink-0 text-2xl leading-none whitespace-nowrap">{distance(p.distance)}</span>}
+      {number && <span className="shrink-0 text-2xl leading-none opacity-90">{number}</span>}
+      <span className="line-clamp-2 min-w-0 flex-1 text-xl leading-tight wrap-anywhere group-hover:underline">{p.name}</span>
+      {from && <span className="shrink-0 text-lg leading-none whitespace-nowrap">{distance(p.distance)}</span>}
     </>
   );
-  const board = `shopsign paint-${selected ? "on" : ((number ?? 1) - 1) % 3} flex min-h-17 w-full items-center gap-3 rounded-t-2xl py-3 pr-4 pl-6 text-left select-none`;
-  const example = p.photo ? null : examplePhoto(p.type, number ?? p.id.length + p.name.length);
-  const tag = "absolute right-2 bottom-2 max-w-[calc(100%-1rem)] rounded-lg bg-black/60 text-xs font-semibold";
+  const board = `shopsign paint-${selected ? "on" : ((number ?? 1) - 1) % 3} flex min-h-11 w-full items-center gap-2.5 rounded-t-2xl py-1 pr-3.5 pl-6 text-left select-none`;
+  const photo = p.photo?.url ?? examplePhoto(p.type, number ?? p.id.length + p.name.length);
   return (
     // On phones the map stays at the top, so leave room for it when scrolling here.
-    <li ref={row} className="scroll-mt-[calc(max(36dvh,13rem)+0.5rem)] scroll-mb-4 lg:scroll-mt-4">
-      <article className={`group/card relative isolate overflow-hidden rounded-2xl bg-asphalt shadow-lg shadow-black/40 ${selected ? "ring-4 ring-pick" : ""}`}>
+    <li ref={row} className="scroll-mt-[calc(max(27dvh,12rem)+0.5rem)] scroll-mb-4 lg:scroll-mt-4">
+      <article className={`overflow-hidden rounded-2xl bg-[#262a31] shadow-lg shadow-black/40 ${selected ? "ring-4 ring-pick" : ""}`}>
         {onSelect
           ? <button type="button" onClick={() => onSelect(p.id)} aria-pressed={selected} className={`group ${board}`}>{about}</button>
           : <div className={board}>{about}</div>}
-        <div className="relative isolate">
-        {(p.photo || example) && (
-          <>
-            {/* If a photo can't load, the card stays plain and readable. */}
-            <img src={p.photo?.url ?? example!} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} className="absolute inset-x-0 top-0 -z-10 h-72 w-full object-cover transition-transform duration-500 group-hover/card:scale-105 motion-reduce:scale-100!" />
-            <span className="absolute inset-0 -z-10 bg-linear-to-b from-black/10 from-[6rem] via-black/80 via-[11.5rem] to-[#15171b] to-[18rem]" />
-          </>
-        )}
-        {p.photo
-          ? <div className="relative h-40"><a href={p.photo.page} target="_blank" rel="noreferrer" className={`${tag} flex items-center gap-1 px-2 py-1 after:absolute after:-inset-2.5 hover:underline`}><Mark path="M2 5h3l1-2h4l1 2h3v8H2zM8 6.500a2.300 2.300 0 1 0 .1 0" /><span className="line-clamp-2">Real photo by {p.photo.by}, {p.photo.license}</span></a></div>
-          : example && <div className="relative h-40"><span className={`${tag} px-2 py-1`}>Example photo</span></div>}
-        <div className="p-4">
-          <p className="text-lg leading-snug wrap-anywhere first-letter:uppercase">{p.address ?? p.type}</p>
-          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
-            <Status state={state} listed={p.hours} />
-            {from && <Fact path="M9 2.500a1.200 1.200 0 1 0 .1 0M6 14.500l2-4-1.500-2.500.5-3 3 1.500 2.500.5M8 10.500l2.500 1.500.5 2.500M7 5L4.500 6.500V9">{wayTo(from, p)}</Fact>}
+        <div className="px-3 py-2.5">
+          <div className="flex gap-3">
+            {photo && (
+              <div className="relative size-20 shrink-0 overflow-hidden rounded-xl bg-white/10">
+                {/* If a photo can't load, the card stays plain and readable. */}
+                <img src={photo} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} className="size-full object-cover" />
+                <span className="absolute inset-x-0 bottom-0 bg-black/75 py-0.5 text-center text-[0.6875rem] font-semibold">{p.photo ? "Real photo" : "Example photo"}</span>
+              </div>
+            )}
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="truncate leading-snug first-letter:uppercase">{p.address ?? p.type}</p>
+              <Status state={state} listed={p.hours} />
+              {from && <Fact path="M9 2.500a1.200 1.200 0 1 0 .1 0M6 14.500l2-4-1.500-2.500.5-3 3 1.500 2.500.5M8 10.500l2.500 1.500.5 2.500M7 5L4.500 6.500V9">{wayTo(from, p)}</Fact>}
+            </div>
           </div>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" aria-label={`Directions to ${p.name}`} onClick={() => onGo(p, number)} className="flex min-h-12 flex-1 basis-32 items-center justify-center gap-1.5 rounded-full bg-white px-3 font-extrabold text-asphalt transition-colors select-none hover:bg-line"><Mark path="M8 1.500l6.500 6.500L8 14.500 1.500 8zM6 10V7.500h4M8.500 5.500l2 2-2 2" />Directions</button>
-            {p.phone && <a href={`tel:${p.phone.split(";")[0].replace(/[^\d+]/g, "")}`} aria-label={`Call ${p.name}`} className={action}><Mark path="M3 2h3l1.500 3.500L6 7q1 2 3 3l1.500-1.500L14 10v3q0 1-1 1Q3 13 2 3q0-1 1-1z" />Call</a>}
-            {!p.hours && !p.name.startsWith("Unnamed") && <a href={hoursLink(p)} target="_blank" rel="noreferrer" aria-label={`Check hours of ${p.name} on Google Maps`} className={action}><Mark path="M8 1.500a6.500 6.500 0 1 0 .1 0M8 4.500V8l2.500 2" />Hours</a>}
-            {p.website && <a href={p.website} target="_blank" rel="noreferrer" aria-label={`Website of ${p.name}`} className={action}><Mark path="M8 1.500a6.500 6.500 0 1 0 .1 0M1.500 8h13M8 1.500q-5 6.500 0 13M8 1.500q5 6.500 0 13" />Website</a>}
-            <button type="button" aria-pressed={saved} aria-label={`Save ${p.name}`} title={saved ? "Remove from saved" : "Save"} onClick={() => onSave(p)} className="flex size-12 shrink-0 items-center justify-center rounded-full bg-white/15 transition-colors hover:bg-white/30">
-              <svg viewBox="0 0 24 24" aria-hidden="true" className={`size-6 stroke-current stroke-2 ${saved ? "fill-current" : "fill-none"}`}><path d="M6 3h12v18l-6-5-6 5z" strokeLinejoin="round" /></svg>
+          {p.photo && <a href={p.photo.page} target="_blank" rel="noreferrer" className="relative mt-1.5 block truncate text-xs text-white/80 underline underline-offset-2 after:absolute after:-inset-y-2.5 after:inset-x-0">Photo by {p.photo.by}, {p.photo.license}</a>}
+          <div className="mt-2 flex gap-1.5">
+            <button type="button" aria-label={`Directions to ${p.name}`} onClick={() => onGo(p, number)} className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-white px-3 font-extrabold text-asphalt transition-colors select-none hover:bg-line"><Mark path="M8 1.500l6.500 6.500L8 14.500 1.500 8zM6 10V7.500h4M8.500 5.500l2 2-2 2" />Directions</button>
+            {p.phone && <a href={`tel:${p.phone.split(";")[0].replace(/[^\d+]/g, "")}`} aria-label={`Call ${p.name}`} title="Call" className={round}><Mark path="M3 2h3l1.500 3.500L6 7q1 2 3 3l1.500-1.500L14 10v3q0 1-1 1Q3 13 2 3q0-1 1-1z" /></a>}
+            {!p.hours && !p.name.startsWith("Unnamed") && <a href={hoursLink(p)} target="_blank" rel="noreferrer" aria-label={`Check hours of ${p.name} on Google Maps`} title="Check hours" className={round}><Mark path="M8 1.500a6.500 6.500 0 1 0 .1 0M8 4.500V8l2.500 2" /></a>}
+            {p.website && <a href={p.website} target="_blank" rel="noreferrer" aria-label={`Website of ${p.name}`} title="Website" className={round}><Mark path="M8 1.500a6.500 6.500 0 1 0 .1 0M1.500 8h13M8 1.500q-5 6.500 0 13M8 1.500q5 6.500 0 13" /></a>}
+            <button type="button" aria-pressed={saved} aria-label={`Save ${p.name}`} title={saved ? "Remove from saved" : "Save"} onClick={() => onSave(p)} className={round}>
+              <svg viewBox="0 0 24 24" aria-hidden="true" className={`size-5 stroke-current stroke-2 ${saved ? "fill-current" : "fill-none"}`}><path d="M6 3h12v18l-6-5-6 5z" strokeLinejoin="round" /></svg>
             </button>
           </div>
-        </div>
         </div>
       </article>
     </li>
@@ -123,8 +120,8 @@ export function Loading({ text }: { text: string }) {
       <div aria-hidden="true" className="wait space-y-4">
         {[0, 1, 2].map((i) => (
           <div key={i} className="rounded-2xl bg-black/45">
-            <div className={`shopsign paint-${i} h-17 rounded-t-2xl opacity-60`} />
-            <div className="p-4"><div className="h-5 w-3/5 rounded bg-white/20" /><div className="mt-5 h-12 rounded-full bg-white/20" /></div>
+            <div className={`shopsign paint-${i} h-12 rounded-t-2xl opacity-60`} />
+            <div className="p-3"><div className="flex gap-3"><div className="size-22 rounded-xl bg-white/20" /><div className="h-5 w-1/2 rounded bg-white/20" /></div><div className="mt-2.5 h-11 rounded-full bg-white/20" /></div>
           </div>
         ))}
       </div>

@@ -56,7 +56,7 @@ export default function PlaceMap({ center, places, selected, onSelect, onMove }:
   // Fit the view when the results or the location change.
   useEffect(() => {
     const points: L.LatLngTuple[] = [[center.lat, center.lon], ...places.slice(0, 8).map((p): L.LatLngTuple => [p.lat, p.lon])];
-    map.current?.fitBounds(L.latLngBounds(points), { paddingTopLeft: [panel() + 34, 108], paddingBottomRight: [64, 48], maxZoom: 16, animate: false });
+    map.current?.fitBounds(L.latLngBounds(points), { paddingTopLeft: [panel() + 34, panel() ? 108 : 96], paddingBottomRight: [64, panel() ? 48 : 14], maxZoom: 16, animate: false });
   }, [center, places.map((p) => p.id).join()]);
 
   // Draw the pins, the selected one last so it sits on top.

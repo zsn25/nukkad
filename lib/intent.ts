@@ -1,6 +1,8 @@
 // Turns a plain-language request into something OpenStreetMap understands.
 // OpenStreetMap labels places with tags, e.g. a pharmacy is amenity=pharmacy.
 
+import { isHindi, readHindi } from "./hindi.ts";
+
 export type Tag = [key: string, value: string];
 export type Category = {
   id: string;
@@ -193,7 +195,7 @@ export function nearly(a: string, b: string): boolean {
 const LONG_WORDS = CATEGORIES.flatMap((category) => category.words.filter((w) => w.length >= 7 && !w.includes(" ")).map((word) => ({ word, category })));
 
 /** Did they ask for places that are open, as in "medicine open now"? */
-export const wantsOpen = (text: string) => /\bopen\b/i.test(text);
+export const wantsOpen = (text: string) => /\bopen\b|खुल[ाीे]/i.test(text);
 
 // Words that say nothing about the kind of place.
 const PLAIN = new Set("class classes fresh with and or from nice great top local area areas centre center office station service services room rooms house home hour hours today tonight tomorrow right away quick quickly urgent urgently very small big old electric item items thing things type kind buy order visit go going take help me it that this you your some any all out down up please near cost price near by which who what how do does did will would could should there called name named".split(" "));
@@ -231,9 +233,16 @@ export function parseRequest(raw: string): Intent {
     place = match[2].replace(/[?.!]+$/, "");
   }
 
+  // Hindi letters: look for the English words that mean the same, but keep showing what was typed.
+  const hindi = isHindi(text) ? readHindi(text) : null;
+  if (hindi) {
+    text = hindi.text;
+    place = hindi.place ?? place;
+  }
+
   // Keep letters from any language (Hindi vowel signs are "marks", \p{M}).
   // Accents are dropped, so "café" is "cafe".
-  const clean = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/[^\p{L}\p{M}\p{N}& ]/gu, "").trim();
+  const clean = (hindi?.english ?? text).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/[^\p{L}\p{M}\p{N}& ]/gu, "").trim();
 
   // The longest matching phrase wins: "phone repair" beats "phone".
   let best: { category: Category; length: number } | null = null;
