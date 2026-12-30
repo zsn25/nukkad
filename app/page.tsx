@@ -3,7 +3,6 @@
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NAME } from "../lib/brand.ts";
-import { CREDITS } from "../lib/credits.ts";
 import type { Location } from "../lib/geocode.ts";
 import type { ProblemCode } from "../lib/http.ts";
 import { TILES } from "../lib/icons.ts";
@@ -11,6 +10,7 @@ import { parseRequest, wantsOpen } from "../lib/intent.ts";
 import type { Place, PlacesResult } from "../lib/places.ts";
 import { skyAt, type Sky } from "../lib/sky.ts";
 import { keepSaved, loadSaved, toggleSaved } from "../lib/saved.ts";
+import About from "./About.tsx";
 import Directions from "./Directions.tsx";
 import Icon from "./Icon.tsx";
 import Problem, { type ProblemInfo } from "./Problem.tsx";
@@ -304,13 +304,7 @@ export default function NearbyPage() {
             <ul className="flex flex-wrap gap-2">
               {EXAMPLES.map((e) => <li key={e}><button type="button" onClick={() => tapNeed(e)} className="min-h-11 rounded-full bg-white/12 px-5 font-semibold select-none hover:bg-white/25">{e}</button></li>)}
             </ul>
-            <details className="mt-10">
-              <summary className="flex min-h-11 w-fit cursor-pointer items-center font-semibold underline">Photo credits</summary>
-              <p className="mt-1">From Wikimedia Commons, cropped and made smaller. In your results, they are marked “Example photo”. “Real photo” means it shows that very place.</p>
-              <ul className="mt-2 grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
-                {CREDITS.map((c) => <li key={c.photo}><a href={c.page} target="_blank" rel="noreferrer" className="flex min-h-11 items-center hover:underline">{c.photo}: {c.by}, {c.license}</a></li>)}
-              </ul>
-            </details>
+            <About />
           </div>
         </div>
       </main>

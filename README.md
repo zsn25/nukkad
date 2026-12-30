@@ -73,4 +73,4 @@ Run the logic tests with `npm test`.
 
 ## Photos
 
-The photos in `public/photos` come from Wikimedia Commons and were cropped and made smaller. The photographers, licences (CC0, CC BY and CC BY-SA) and links are in `lib/credits.ts`, and the first screen shows them under "Photo credits". They show the kind of place, and results mark them "Example photo". When a place has a Wikidata record at the same spot (within 500 m), the card shows that place's own photo from Wikimedia Commons instead, marked "Real photo" with its credit. Most small shops have none.
+The photos in `public/photos` come from Wikimedia Commons and were cropped and made smaller. The photographers, licences (CC0, CC BY and CC BY-SA) and links are in `lib/credits.ts`, and the app shows them at `/credits`, linked from "About me" on the first page. They show the kind of place, and results mark them "Example photo". When a place has a Wikidata record at the same spot (within 500 m), the card shows that place's own photo from Wikimedia Commons instead, marked "Real photo" with its credit. Most small shops have none.
