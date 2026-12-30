@@ -58,6 +58,13 @@ const english = (parts: Piece[]) => parts.map((p) => p.means ?? p.words.join(" "
 
 export const isHindi = (text: string) => /[\u0900-\u097f]/.test(text);
 
+// Big cities, and an area the map has no Hindi name for, so they are found even when the only service that reads Hindi is down.
+const CITIES = new Map(Object.entries({
+  "बंजारा हिल्स": "Banjara Hills", "दिल्ली": "Delhi", "नई दिल्ली": "New Delhi", "मुंबई": "Mumbai", "बंबई": "Mumbai", "पुणे": "Pune", "पूना": "Pune", "हैदराबाद": "Hyderabad", "बेंगलुरु": "Bengaluru", "बैंगलोर": "Bengaluru", "बंगलौर": "Bengaluru", "चेन्नई": "Chennai", "कोलकाता": "Kolkata", "अहमदाबाद": "Ahmedabad", "सूरत": "Surat", "जयपुर": "Jaipur", "लखनऊ": "Lucknow", "कानपुर": "Kanpur", "नागपुर": "Nagpur", "इंदौर": "Indore", "भोपाल": "Bhopal", "पटना": "Patna", "आगरा": "Agra", "वाराणसी": "Varanasi", "बनारस": "Varanasi", "प्रयागराज": "Prayagraj", "इलाहाबाद": "Prayagraj", "मेरठ": "Meerut", "नोएडा": "Noida", "गाजियाबाद": "Ghaziabad", "गुरुग्राम": "Gurgaon", "गुड़गांव": "Gurgaon", "फरीदाबाद": "Faridabad", "चंडीगढ़": "Chandigarh", "रांची": "Ranchi", "रायपुर": "Raipur", "देहरादून": "Dehradun", "अमृतसर": "Amritsar",
+}).map(([hindi, name]): [string, string] => [even(hindi), name]));
+
+export const cityInEnglish = (place: string) => CITIES.get(even(place.trim())) ?? place;
+
 /** "पुणे में दवा की दुकान" -> { text: "दवा की दुकान", english: "medicine shop", place: "पुणे" } */
 export function readHindi(raw: string): { text: string; english: string; place: string | null } {
   const words = raw.replace(/[।॥?!.,]/g, " ").trim().split(/\s+/);

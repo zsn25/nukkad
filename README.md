@@ -64,7 +64,7 @@ Run the logic tests with `npm test`.
 
 - OpenStreetMap is written by volunteers, so some shops, phone numbers and opening hours are missing.
 - Requests are understood with a word list (97 kinds of place), not AI. Other words become a business-name search.
-- Hindi is also a word list, of about 300 common words. Other Indian languages are not understood yet.
+- Hindi is also a word list, of about 300 common words. Place names in Hindi letters are found only if the map has them. Other Indian languages are not understood yet.
 - Dishes and specialities, such as "pizza" or "eye doctor", find places whose name or listed cuisine says so. A restaurant that serves it without saying so is missed.
 - Details such as "vegan", "wedding" or "24-hour" filter by the place's name, cuisine and map tags. Few places are tagged, so if none match, the page shows all of them and says so. For a word it can't check, such as "romantic", it says "we couldn't check for" that word.
 - When the main place service is down, the backup answers for the next two minutes. It has no phone numbers or hours.

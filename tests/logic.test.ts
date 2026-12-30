@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openState, parseHours, sameTimeZone } from "../lib/hours.ts";
 import { citiesFirst } from "../lib/geocode.ts";
+import { cityInEnglish } from "../lib/hindi.ts";
 import { CATEGORIES, parseRequest } from "../lib/intent.ts";
 import { addressOf, distanceMetres, fits, hoursLink, findWithDetail, nearestFirst, overpassQuery, sellsMedicine, wayTo, withoutRepeats } from "../lib/places.ts";
 import type { Place } from "../lib/places.ts";
@@ -255,4 +256,10 @@ test("common Hindi words each find a kind of place", () => {
   for (const word of ["किराना", "कपड़े", "जूते", "किताबें", "मिठाई", "दर्जी", "नाई", "प्लंबर", "पंचर", "डाकघर", "थाना", "शौचालय", "मंदिर", "मस्जिद", "गुरुद्वारा", "चर्च", "पार्क", "सिनेमा", "स्कूल", "चश्मा", "धोबी", "जिम", "वकील", "फूल", "फर्नीचर", "लैपटॉप", "बिरयानी", "चाय", "केक", "बाजार"]) {
     assert.equal(parseRequest(word).kind, "category", word);
   }
+});
+
+test("Hindi city names are looked up in English", () => {
+  assert.equal(cityInEnglish("पुणे"), "Pune"); // the place service took it for a village in Nepal
+  assert.equal(cityInEnglish("चंडीगढ़"), "Chandigarh");
+  assert.equal(cityInEnglish("कोरमंगला"), "कोरमंगला");
 });
