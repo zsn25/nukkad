@@ -14,14 +14,22 @@ function photonLabel(p: Record<string, string>): string {
   return [...new Set(parts)].join(", ");
 }
 
+/** "Cochin" is a village in Canada and also the city of Kochi. If the first match is a village, a city goes before it. */
+export function citiesFirst(features: PhotonResult["features"]): PhotonResult["features"] {
+  const isCity = (f: (typeof features)[number]) => f.properties.osm_value === "city";
+  if (!/^(village|hamlet|isolated_dwelling|locality)$/.test(features[0]?.properties.osm_value ?? "")) return features;
+  return [...features.filter(isCity), ...features.filter((f) => !isCity(f))];
+}
+
 /** Turn a typed place into up to 5 possible locations. The user can switch between them. */
 export async function findLocations(query: string): Promise<Location[]> {
-  const q = query.trim().slice(0, 120);
+  // The map still lists this city under its older name; "Gurugram" finds a village 250 km away.
+  const q = query.trim().slice(0, 120).replace(/gurugram/i, "Gurgaon");
   const { value } = await cached(`geo:${q.toLowerCase()}`, DAY, async () => {
     try {
       const data = await fetchJson<PhotonResult>(`https://photon.komoot.io/api/?limit=5&lang=en&q=${encodeURIComponent(q)}`);
       if (data.features.length) {
-        return data.features.map((f) => ({
+        return citiesFirst(data.features).map((f) => ({
           lat: f.geometry.coordinates[1],
           lon: f.geometry.coordinates[0],
           label: photonLabel(f.properties),

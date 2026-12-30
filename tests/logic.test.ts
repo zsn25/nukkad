@@ -6,8 +6,9 @@ import { skyAt } from "../lib/sky.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openState, parseHours, sameTimeZone } from "../lib/hours.ts";
-import { parseRequest } from "../lib/intent.ts";
-import { addressOf, distanceMetres, hoursLink, nearestFirst, overpassQuery, sellsMedicine, wayTo, withoutRepeats } from "../lib/places.ts";
+import { citiesFirst } from "../lib/geocode.ts";
+import { CATEGORIES, parseRequest } from "../lib/intent.ts";
+import { addressOf, distanceMetres, fits, hoursLink, nearestFirst, overpassQuery, sellsMedicine, wayTo, withoutRepeats } from "../lib/places.ts";
 import type { Place } from "../lib/places.ts";
 import { ICONS, iconFor, TILES } from "../lib/icons.ts";
 import { toggleSaved } from "../lib/saved.ts";
@@ -24,6 +25,36 @@ test("plain-language requests map to the right category", () => {
   assert.equal(category("I have a toothache!"), "dentist");
   assert.equal(category("best cafes nearby"), "cafe");
   assert.equal(category("near me"), "empty");
+});
+
+test("everyday sentences find the right kind of place", () => {
+  const asked: Record<string, string> = {
+    "my car broke down": "car", "my tap is leaking": "repair", "I have a fever": "doctor", "I need a vet for my dog": "vet", "my dog is sick": "vet",
+    "dog food": "pets", "eye doctor": "eyes", "parking near me": "parking", "electric car charging": "ev", "I lost my wallet": "police",
+    "mandir": "temple", "metro station": "metro", "place to work with wifi": "cafe", "get my hair cut": "salon", "fix my laptop": "computer",
+    "pizza": "dish-pizza", "biryani": "dish-biryani", "resturant": "restaurant", "pharmcy": "pharmacy", "café": "cafe",
+    "Burger King": "name", "Gold's Gym": "name", "Apollo": "name", // names of businesses stay names
+  };
+  for (const [text, id] of Object.entries(asked)) assert.equal(category(text), id, text);
+  assert.equal(new Set(CATEGORIES.map((c) => c.id)).size, CATEGORIES.length);
+});
+
+test("temples and dishes ask the map for exactly that, and the backup service's answers are checked", () => {
+  const find = (id: string) => CATEGORIES.find((c) => c.id === id)!;
+  const query = (id: string) => overpassQuery({ kind: "category", category: find(id), text: "", place: null }, 1, 2, 3);
+  assert.ok(query("temple").includes('["amenity"="place_of_worship"]["religion"="hindu"]'));
+  assert.ok(query("dish-pizza").includes('["cuisine"~"pizza|domino",i]'));
+  assert.equal(fits(find("temple"), { religion: "muslim" }), false);
+  assert.equal(fits(find("temple"), { name: "Shiv Mandir" }), true);
+  assert.equal(fits(find("dish-pizza"), { name: "Pizza Hut" }), true);
+  assert.equal(fits(find("dish-pizza"), { name: "Paradise" }), false);
+});
+
+test("a village with the same name never hides the city", () => {
+  const f = (name: string, osm_value: string) => ({ properties: { name, osm_value }, geometry: { coordinates: [0, 0] as [number, number] } });
+  assert.deepEqual(citiesFirst([f("Cochin", "village"), f("Airport", "aerodrome"), f("Kochi", "city")]).map((x) => x.properties.name), ["Kochi", "Cochin", "Airport"]);
+  assert.deepEqual(citiesFirst([f("Banjara Hills", "suburb"), f("Banjara", "city")]).map((x) => x.properties.name), ["Banjara Hills", "Banjara"]);
+  assert.deepEqual(citiesFirst([]), []);
 });
 
 test("a place inside the request is picked out", () => {

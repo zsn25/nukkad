@@ -19,6 +19,7 @@ Open http://localhost:3000.
 
 - Search `pharmacies in Banjara Hills`, then change the place to `Pune`
 - `somewhere to fix my phone in Connaught Place Delhi`
+- Everyday sentences: `my car broke down`, `my dog is sick`, `my tap is leaking`, `biryani`, `temple`
 - Tap a sign, such as **Medicine**, then a city. The second tap searches
 - Tap **Use my location**, or tap anywhere on the map to search from that point
 - Tap the bookmark next to a place, then open **Saved**
@@ -40,8 +41,8 @@ Google Places has richer data, such as ratings, but needs a billing account.
 
 ## How the code is organised
 
-- `lib/intent.ts`: turns a sentence into a business type and a place
-- `lib/geocode.ts`: finds a typed place
+- `lib/intent.ts`: turns a sentence into one of 98 kinds of place, and a location. It allows small spelling mistakes
+- `lib/geocode.ts`: finds a typed place, with real cities before villages of the same name
 - `lib/places.ts`: finds businesses, widens the search from 2 to 5 to 10 km, switches to the backup
 - `lib/route.ts`: gets a route and puts each turn into plain words
 - `lib/photos.ts`: finds a place's own photo
@@ -58,7 +59,9 @@ Run the logic tests with `npm test`.
 ## Known limits
 
 - OpenStreetMap is written by volunteers, so some shops, phone numbers and opening hours are missing.
-- Requests are understood with a word list, not AI. Unknown words become a business-name search.
+- Requests are understood with a word list (98 kinds of place), not AI. Other words become a business-name search.
+- Dishes and specialities, such as "pizza" or "eye doctor", find places whose name or listed cuisine says so. A restaurant that serves it without saying so is missed.
+- When the main place service is down, the backup answers for the next two minutes. It has no phone numbers or hours.
 - "Check hours" searches Google Maps for the name at that spot. It may show a different shop with a similar name.
 - Few places list their hours, so "open now" puts known open places first and keeps the others as "Hours unknown".
 - Public holidays and unusual hours are not understood. Open or closed uses your device's clock, so it is hidden for places in a far time zone.

@@ -1,5 +1,5 @@
 import { cached, fetchJson, HttpError } from "./http.ts";
-import type { Intent, Tag } from "./intent.ts";
+import type { Category, Intent, Tag } from "./intent.ts";
 import { findPhotos, type Photo } from "./photos.ts";
 
 export type Place = {
@@ -73,17 +73,31 @@ export function withoutRepeats(places: Place[]): Place[] {
   return kept;
 }
 
+const SAYS = ["name", "cuisine", "healthcare:speciality"];
+
+/** Is this place really what was asked for? The backup service leaves out some details, so then the name has to say it. */
+export function fits(category: Category, t: Record<string, string>): boolean {
+  const { id, only, match, words, also } = category;
+  if (also?.some(([k, v]) => t[k] === v)) return true;
+  if (id === "pharmacy") return sellsMedicine(t);
+  if (match) return SAYS.some((k) => new RegExp(match, "i").test(t[k] ?? ""));
+  if (only) return t[only[0]] ? t[only[0]] === only[1] : words.some((w) => (t.name ?? "").toLowerCase().includes(w));
+  return true;
+}
+
 /** Overpass has its own query language. User text is escaped so it can't change the query. */
 export function overpassQuery(intent: Intent, lat: number, lon: number, radius: number): string {
   const around = `(around:${radius},${lat},${lon})`;
   let body: string;
   if (intent.kind === "category") {
-    body = intent.category.tags.map(([k, v]) => `nwr["${k}"="${v}"]${around};`).join("");
+    const { tags, only, match, also = [] } = intent.category;
+    const extra = only ? [`["${only[0]}"="${only[1]}"]`] : match ? SAYS.map((k) => `["${k}"~"${match}",i]`) : [""];
+    body = tags.flatMap(([k, v]) => extra.map((e) => `nwr["${k}"="${v}"]${e}${around};`)).concat(also.map(([k, v]) => `nwr["${k}"="${v}"]${around};`)).join("");
   } else {
-    const safe = intent.text.replace(/[^\p{L}\p{M}\p{N} ]/gu, ".");
+    const safe = intent.text.replace(/[^\p{L}\p{M}\p{N} ]/gu, ".").replace(/(?<=\p{L})s( |$)/gu, ".?s$1"); // "dominos" also finds "Domino's"
     body = `nwr["name"~"${safe}",i]${around};`;
   }
-  return `[out:json][timeout:12];(${body});out center tags ${LIMIT};`;
+  return `[out:json][timeout:8];(${body});out center tags ${LIMIT};`;
 }
 
 /**
@@ -102,7 +116,7 @@ async function askOverpass(intent: Intent, lat: number, lon: number, radius: num
   const data = await fetchJson<{ elements: Element[]; remark?: string }>(
     "https://overpass-api.de/api/interpreter",
     { method: "POST", body: new URLSearchParams({ data: overpassQuery(intent, lat, lon, radius) }) },
-    14_000,
+    9_000, // it usually answers in 1 to 3 seconds; after this the backup is quicker
   );
   // Overpass can time out yet still answer 200; the reason is in "remark".
   if (data.remark?.includes("error")) throw new Error(data.remark);
@@ -112,15 +126,25 @@ async function askOverpass(intent: Intent, lat: number, lon: number, radius: num
   });
 }
 
+/** A square around a point, as west,south,east,north. */
+function boxAround(lat: number, lon: number, metres: number): string {
+  const up = metres / 111_320;
+  const across = up / Math.max(0.01, Math.cos((lat * Math.PI) / 180));
+  return [lon - across, lat - up, lon + across, lat + up].map((n) => n.toFixed(5)).join(",");
+}
+
 /** Backup: a different service using the same map data. It has fewer details (no phone or hours). */
 async function fromPhoton(intent: Intent, lat: number, lon: number, radius: number): Promise<Raw[]> {
   type Feature = { properties: Record<string, string> & { osm_id: number }; geometry: { coordinates: [number, number] } };
-  const url =
-    intent.kind === "category"
-      ? `https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&radius=${radius / 1000}&limit=50` +
-        intent.category.tags.map(([k, v]: Tag) => `&osm_tag=${k}:${v}`).join("")
-      : `https://photon.komoot.io/api/?q=${encodeURIComponent(intent.text)}&lat=${lat}&lon=${lon}&limit=50`;
-  const data = await fetchJson<{ features: Feature[] }>(url);
+  const filter = (tags: Tag[]) => tags.map(([k, v]) => `&osm_tag=${k}:${v}`).join("");
+  const nearest = (tags: Tag[]) => `https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&radius=${radius / 1000}&limit=50${filter(tags)}`;
+  const named = (words: string, tags: Tag[]) =>
+    `https://photon.komoot.io/api/?q=${encodeURIComponent(words)}${filter(tags)}&lat=${lat}&lon=${lon}&bbox=${boxAround(lat, lon, radius)}&limit=50`;
+  const { tags, match, also } = intent.kind === "category" ? intent.category : {};
+  // A dish or a speciality is searched by its word, such as "biryani": the nearest 50 restaurants may not serve it.
+  const urls = !tags ? [named(intent.text, [])] : match ? [named(match.split("|")[0], tags), ...(also ? [nearest(also)] : [])] : [nearest(tags)];
+  const answers = await Promise.all(urls.map((url) => fetchJson<{ features: Feature[] }>(url)));
+  const data = { features: [...new Map(answers.flatMap((a) => a.features).map((f) => [`${f.properties.osm_type}${f.properties.osm_id}`, f])).values()] };
   const types: Record<string, string> = { N: "node", W: "way", R: "relation" };
   return data.features.map(({ properties: p, geometry }) => ({
     osmType: types[p.osm_type],
@@ -162,7 +186,9 @@ export function sellsMedicine(t: Record<string, string>): boolean {
 
 function toPlace(raw: Raw, lat: number, lon: number): Place | null {
   const t = raw.tags;
-  const key = BUSINESS_KEYS.find((k) => t[k]);
+  // Tracks and roads use these two tags as well, so only take stations and stops.
+  const stop = /^(station|halt)$/.test(t.railway ?? "") ? "railway" : t.highway === "bus_stop" ? "highway" : undefined;
+  const key = stop ?? BUSINESS_KEYS.find((k) => t[k]);
   if (!key) return null; // a road or area, not a business
   const type = t[key].replace(/_/g, " ");
   return {
@@ -181,6 +207,9 @@ function toPlace(raw: Raw, lat: number, lon: number): Place | null {
   };
 }
 
+const TWO_MINUTES = 2 * 60 * 1000;
+let mainDownUntil = 0; // after the main server fails, go straight to the backup for a while, so people don't wait each time
+
 export async function findPlaces(intent: Intent, latIn: number, lonIn: number, chosen?: number): Promise<PlacesResult> {
   // About 10 m precision, so tiny GPS movements reuse saved results.
   const lat = Number(latIn.toFixed(4));
@@ -188,8 +217,9 @@ export async function findPlaces(intent: Intent, latIn: number, lonIn: number, c
   const what = intent.kind === "category" ? intent.category.id : `name:${intent.text}`;
 
   const { value, stale } = await cached(`places:${what}:${lat}:${lon}:${chosen ?? "auto"}`, TEN_MINUTES, async () => {
-    let load = fromOverpass;
-    let source = "OpenStreetMap (Overpass)";
+    const BACKUP = "OpenStreetMap (Photon backup, fewer details)";
+    let load = Date.now() < mainDownUntil ? fromPhoton : fromOverpass;
+    let source = load === fromPhoton ? BACKUP : "OpenStreetMap (Overpass)";
     let places: Place[] = [];
     const steps = chosen ? [chosen] : WIDEN;
     let radius = steps[0];
@@ -202,11 +232,12 @@ export async function findPlaces(intent: Intent, latIn: number, lonIn: number, c
         if (load === fromPhoton) throw limited ?? error;
         if (error instanceof HttpError && error.status === 429) limited = error;
         load = fromPhoton; // main server failed: use the backup from now on
-        source = "OpenStreetMap (Photon backup, fewer details)";
+        source = BACKUP;
+        mainDownUntil = Date.now() + TWO_MINUTES;
         raw = await load(intent, lat, lon, radius).catch((e) => { throw limited ?? e; });
       }
       places = withoutRepeats(raw
-        .filter((r) => intent.kind !== "category" || intent.category.id !== "pharmacy" || sellsMedicine(r.tags))
+        .filter((r) => intent.kind !== "category" || fits(intent.category, r.tags))
         .map((r) => toPlace(r, lat, lon))
         .filter((p): p is Place => p !== null && p.distance <= radius)
         .sort((a, b) => a.distance - b.distance))
