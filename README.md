@@ -2,6 +2,8 @@
 
 Nukkad means "street corner" in Hindi. It is a working prototype that finds real shops and services around you. Ask in plain words, such as "somewhere to fix my phone", and see the nearest matches in a list and on a map.
 
+Live: https://nukkad-phi.vercel.app
+
 ## Run it
 
 You need Node.js 22.18 or newer. No API key is needed.
