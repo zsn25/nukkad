@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { openState, parseHours, sameTimeZone } from "../lib/hours.ts";
 import { citiesFirst } from "../lib/geocode.ts";
 import { CATEGORIES, parseRequest } from "../lib/intent.ts";
-import { addressOf, distanceMetres, fits, hoursLink, nearestFirst, overpassQuery, sellsMedicine, wayTo, withoutRepeats } from "../lib/places.ts";
+import { addressOf, distanceMetres, fits, hoursLink, findWithDetail, nearestFirst, overpassQuery, sellsMedicine, wayTo, withoutRepeats } from "../lib/places.ts";
 import type { Place } from "../lib/places.ts";
 import { ICONS, iconFor, TILES } from "../lib/icons.ts";
 import { toggleSaved } from "../lib/saved.ts";
@@ -195,4 +195,43 @@ test("a photo is used only if its record is at the same spot", () => {
   assert.equal(photoFile(record(17.371), "Q1", here), "Osmania Hospital.jpg");
   assert.equal(photoFile(record(19.07), "Q1", here), null); // a bank's head office in another city
   assert.equal(photoFile({ entities: { Q1: {} } }, "Q1", here), null);
+});
+
+test("an important word is used as a filter, or the page says it couldn't be checked", () => {
+  const read = (text: string) => { const i = parseRequest(text); return i.kind === "category" ? [i.category.id, i.unchecked ?? null] : [i.kind]; };
+  assert.deepEqual(read("Vegan restaurant"), ["restaurant+vegan", null]);
+  assert.deepEqual(read("wedding dress"), ["clothes+wedding", null]);
+  assert.deepEqual(read("chinese restaurant"), ["dish-chinese", null]); // not every restaurant
+  assert.deepEqual(read("heart hospital"), ["hospital+heart", null]);
+  assert.deepEqual(read("cardiologist"), ["doctor+heart", null]);
+  assert.deepEqual(read("romantic restaurant"), ["restaurant", "romantic"]);
+  assert.deepEqual(read("vegan pizza"), ["dish-pizza", "vegan"]);
+  assert.deepEqual(read("non veg restaurant"), ["restaurant", "non veg"]);
+  for (const story of ["my car broke down", "I have a fever", "my old phone screen is cracked", "best cafes nearby", "somewhere to fix my phone"]) assert.equal(read(story)[1], null, story);
+
+  const vegan = parseRequest("vegan restaurant");
+  assert.ok(vegan.kind === "category");
+  assert.ok(overpassQuery(vegan, 1, 2, 3).includes('nwr["amenity"="restaurant"]["diet:vegan"~"yes|only",i]'));
+  assert.ok(fits(vegan.category, { amenity: "restaurant", name: "Greens", "diet:vegan": "yes" }) && fits(vegan.category, { name: "The Vegan Cafe" }));
+  assert.ok(!fits(vegan.category, { amenity: "restaurant", name: "Paradise" }));
+  const veg = parseRequest("veg restaurant");
+  assert.ok(veg.kind === "category" && fits(veg.category, { name: "Sri Veg" }) && !fits(veg.category, { name: "Sri Non-Veg" }));
+  const night = parseRequest("24 hour pharmacy");
+  assert.ok(night.kind === "category" && !fits(night.category, { shop: "medical_supply", name: "Aids", opening_hours: "24/7" }) && fits(night.category, { amenity: "pharmacy", opening_hours: "24/7" }));
+});
+
+test("if nobody is marked vegan, every restaurant is shown and the page says so", async (t) => {
+  const element = (id: number, tags: Record<string, string>) => ({ type: "node", id, lat: 10, lon: 20, tags: { amenity: "restaurant", ...tags } });
+  let vegan = [element(1, { name: "Greens", "diet:vegan": "yes" })];
+  t.mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
+    const filtered = new URLSearchParams(String(init.body)).get("data")!.includes("diet:vegan");
+    return Response.json({ elements: filtered ? vegan : [element(1, { name: "Greens" }), element(2, { name: "Paradise" })] });
+  });
+  const some = await findWithDetail(parseRequest("vegan restaurant"), 10, 20);
+  assert.deepEqual([some.places.map((p) => p.name), some.category?.label, some.note], [["Greens"], "Vegan restaurants", "Only places the map marks as “vegan”. Others may be too."]);
+  vegan = [];
+  const none = await findWithDetail(parseRequest("vegan restaurant"), 10, 20.01, 5000);
+  assert.deepEqual([none.places.length, none.category?.label, none.note], [2, "Restaurants", "Showing all restaurants; we found none here marked “vegan”. Ask before you go."]);
+  const odd = await findWithDetail(parseRequest("romantic restaurant"), 10, 20);
+  assert.deepEqual([odd.places.length, odd.note], [2, "Showing all restaurants; we couldn't check for “romantic”."]);
 });

@@ -77,21 +77,25 @@ const SAYS = ["name", "cuisine", "healthcare:speciality"];
 
 /** Is this place really what was asked for? The backup service leaves out some details, so then the name has to say it. */
 export function fits(category: Category, t: Record<string, string>): boolean {
-  const { id, only, match, words, also } = category;
+  const { id, only, match, words, also, says, not, base } = category;
+  if (base && !fits(base, t)) return false;
   if (also?.some(([k, v]) => t[k] === v)) return true;
   if (id === "pharmacy") return sellsMedicine(t);
-  if (match) return SAYS.some((k) => new RegExp(match, "i").test(t[k] ?? ""));
+  if (not && new RegExp(not, "i").test(t.name ?? "")) return false;
+  if (match || says) return whatSays(category).some(([k, v]) => new RegExp(v, "i").test(t[k] ?? ""));
   if (only) return t[only[0]] ? t[only[0]] === only[1] : words.some((w) => (t.name ?? "").toLowerCase().includes(w));
   return true;
 }
+/** The tags that can say it, each with the pattern to look for. */
+const whatSays = ({ match, says = [] }: Category): Tag[] => [...(match ? SAYS.map((k): Tag => [k, match]) : []), ...says];
 
 /** Overpass has its own query language. User text is escaped so it can't change the query. */
 export function overpassQuery(intent: Intent, lat: number, lon: number, radius: number): string {
   const around = `(around:${radius},${lat},${lon})`;
   let body: string;
   if (intent.kind === "category") {
-    const { tags, only, match, also = [] } = intent.category;
-    const extra = only ? [`["${only[0]}"="${only[1]}"]`] : match ? SAYS.map((k) => `["${k}"~"${match}",i]`) : [""];
+    const { tags, only, match, says, also = [] } = intent.category;
+    const extra = only ? [`["${only[0]}"="${only[1]}"]`] : match || says ? whatSays(intent.category).map(([k, v]) => `["${k}"~"${v}",i]`) : [""];
     body = tags.flatMap(([k, v]) => extra.map((e) => `nwr["${k}"="${v}"]${e}${around};`)).concat(also.map(([k, v]) => `nwr["${k}"="${v}"]${around};`)).join("");
   } else {
     const safe = intent.text.replace(/[^\p{L}\p{M}\p{N} ]/gu, ".").replace(/(?<=\p{L})s( |$)/gu, ".?s$1"); // "dominos" also finds "Domino's"
@@ -221,7 +225,8 @@ export async function findPlaces(intent: Intent, latIn: number, lonIn: number, c
     let load = Date.now() < mainDownUntil ? fromPhoton : fromOverpass;
     let source = load === fromPhoton ? BACKUP : "OpenStreetMap (Overpass)";
     let places: Place[] = [];
-    const steps = chosen ? [chosen] : WIDEN;
+    // Few places are listed as vegan or 24-hour, so look further at once.
+    const steps = chosen ? [chosen] : intent.kind === "category" && intent.category.base ? WIDEN.slice(1) : WIDEN;
     let radius = steps[0];
     let limited: unknown = null; // set if the main server said "too many requests"
     for (radius of steps) {
@@ -250,3 +255,23 @@ export async function findPlaces(intent: Intent, latIn: number, lonIn: number, c
   const photos = await findPhotos(value.places.flatMap((p) => (p.wikidata ? [{ ...p, wikidata: p.wikidata }] : [])));
   return { ...value, places: value.places.map((p) => (photos.has(p.id) ? { ...p, photo: photos.get(p.id) } : p)), stale };
 }
+
+/**
+ * If the map lists nobody as "vegan" here, show every restaurant rather than an empty page. `note` always says which list this is.
+ */
+export async function findWithDetail(intent: Intent, lat: number, lon: number, chosen?: number): Promise<PlacesResult & { category: Category | null; note: string | null }> {
+  const found = await findPlaces(intent, lat, lon, chosen);
+  if (intent.kind !== "category") return { ...found, category: null, note: null };
+  const { category, unchecked } = intent;
+  const { base, detail } = category;
+  if (base && !found.places.length) {
+    return { ...(await findPlaces({ ...intent, category: base }, lat, lon, chosen)), category: base, note: `Showing all ${plainLabel(base)}; we found none here marked “${detail}”. Ask before you go.` };
+  }
+  const notes = [
+    ...(base ? [`Only places the map marks as “${detail}”. Others may be too.`] : []),
+    ...(unchecked ? [`Showing all ${plainLabel(category)}; we couldn't check for “${unchecked}”.`] : []),
+  ];
+  return { ...found, category, note: notes.join(" ") || null };
+}
+/** "Restaurants" -> "restaurants", but "ATMs" and "EV charging points" stay. */
+const plainLabel = ({ label }: Category) => (/^[A-Z]{2}/.test(label) || /^(South|Chinese|Japanese|Italian)/.test(label) ? label : label[0].toLowerCase() + label.slice(1));

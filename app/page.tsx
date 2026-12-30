@@ -21,7 +21,7 @@ import Signpost from "./Signpost.tsx";
 // The map library needs a browser, so it is not loaded on the server.
 const PlaceMap = dynamic(() => import("./PlaceMap.tsx"), { ssr: false, loading: () => <div className="size-full bg-asphalt" /> });
 
-type Answer = PlacesResult & { understoodAs: string; searchText: string; movedTo: Location | null };
+type Answer = PlacesResult & { understoodAs: string; searchText: string; note: string | null; showAll: string | null; movedTo: Location | null };
 type Trouble = ProblemCode | "denied" | "no-fix";
 
 const EXAMPLES = ["I have a toothache", "cash nearby", "medicine open now"];
@@ -354,6 +354,12 @@ export default function NearbyPage() {
           <>
             <h2 role="status" className="painted px-1 text-[2.125rem] leading-[1.05] text-balance lg:pt-4 lg:text-[2.75rem]">{answer.understoodAs} near {nearWhere}</h2>
             <p className="mt-1.5 px-1 text-lg">{answer.places.length === 60 ? "The 60 nearest" : `${answer.places.length} found`}, within {distance(answer.radius)}</p>
+            {answer.note && (
+              <p className="mt-2 rounded-xl bg-white/12 px-3 py-2">
+                {answer.note}
+                {answer.showAll && <button type="button" onClick={() => search(answer.showAll!)} className="ml-2 min-h-11 font-bold underline underline-offset-4">Show all</button>}
+              </p>
+            )}
             <div className="slide -mx-3 mt-3 px-3 py-1 sm:-mx-4 sm:px-4 lg:mx-0 lg:flex-wrap lg:px-0">
               <div role="group" aria-label="Change the distance" className="flex rounded-full bg-white/15">
                 {DISTANCES.map((d) => (

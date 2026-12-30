@@ -1,7 +1,7 @@
 import { findLocations, type Location } from "../../../lib/geocode.ts";
 import { problem, serviceProblem } from "../../../lib/http.ts";
 import { parseRequest } from "../../../lib/intent.ts";
-import { findPlaces, RADII } from "../../../lib/places.ts";
+import { findWithDetail, RADII } from "../../../lib/places.ts";
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
@@ -23,11 +23,12 @@ export async function GET(request: Request) {
     }
     if (!location) return problem("where", 400);
 
-    const result = await findPlaces(intent, location.lat, location.lon, RADII.find((r) => r === Number(params.get("radius"))));
+    const { category, ...result } = await findWithDetail(intent, location.lat, location.lon, RADII.find((r) => r === Number(params.get("radius"))));
     return Response.json({
       ...result,
-      understoodAs: intent.kind === "category" ? intent.category.label : `Names containing “${intent.text}”`,
+      understoodAs: category ? category.label : `Names containing “${intent.text}”`,
       searchText: intent.text,
+      showAll: category?.base?.words[0] ?? null,
       movedTo,
     });
   } catch (error) {
